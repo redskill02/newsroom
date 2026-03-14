@@ -24,7 +24,9 @@ def post_summarize(request: NewsroomRequest) -> NewsroomResponse:
         if not items:
             return NewsroomResponse(items=[])
 
-        enriched = summarize_news_items(items)
+        enriched, reason = summarize_news_items(items)
+        if reason:
+            raise HTTPException(status_code=503, detail=reason)
 
         return NewsroomResponse(
             items=[

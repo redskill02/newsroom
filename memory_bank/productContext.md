@@ -9,4 +9,18 @@
 
 ## MVP 엔드포인트
 
-- `GET /news?rss_url=...&limit=5` (또는 POST `/news/summarize` body에 rss_url, limit)
+- `GET /health`: 서버 상태 확인
+- `POST /summarize`: Body에 `feed_url`, `limit` — RSS 수집 후 AI 요약 반환
+
+## 실습용 RSS 피드 예시
+
+**국내 뉴스**
+
+- 네이버 IT/과학: https://news.naver.com/main/rss/section.naver?sid=105
+- 조선일보 IT/과학: https://www.chosun.com/arc/outboundfeeds/rss/category/science-it/
+- 중앙일보 IT/과학: https://rss.joins.com/sonagi/joins_sonagi_list.xml
+
+**해외 뉴스**
+
+- TechCrunch: https://feeds.feedburner.com/TechCrunch/
+- BBC Technology: https://feeds.bbci.co.uk/news/technology/rss.xml

@@ -5,7 +5,7 @@ Gemini를 사용해 뉴스 목록에 AI 요약 필드를 추가하는 서비스�
 
 import json
 import re
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 import google.generativeai as genai
 from app.config import settings
@@ -13,8 +13,7 @@ from app.config import settings
 # API 키로 Gemini 설정 (config에서 환경변수 읽음)
 genai.configure(api_key=settings.GEMINI_API_KEY)
 
-# 무료: gemini-2.0-flash-exp / 유료(안정·빠름): gemini-2.0-flash
-# 환경변수 GEMINI_MODEL로 변경 가능
+# 기본값은 config에서 로드 (gemini-2.5-flash). .env의 GEMINI_MODEL로 변경 가능
 model = genai.GenerativeModel(settings.GEMINI_MODEL)
 
 # 요약 실패 시 넣을 기본값 (파싱 오류·API 오류 시 사용)
@@ -75,16 +74,16 @@ def _enrich_item(item: dict, ai_summary: str, why_it_matters: str, keywords: Lis
     }
 
 
-def summarize_news_items(news_items: List[dict]) -> List[dict]:
+def summarize_news_items(news_items: List[dict]) -> Tuple[List[dict], Optional[str]]:
     """
     뉴스 목록 각 항목에 ai_summary, why_it_matters, keywords를 추가해 반환합니다.
 
     - 입력: 뉴스 dict 목록 (각 항목에 title, description 또는 summary 등 포함)
-    - 출력: 같은 순서의 목록, 각 항목에 ai_summary, why_it_matters, keywords 필드 추가
-    - API/파싱 실패 시 해당 필드에는 fallback 메시지가 들어갑니다.
+    - 출력: (같은 순서의 목록, 실패 시 원인 메시지 또는 None)
+    - API/파싱 실패 시 해당 필드에는 fallback 메시지가 들어가고, 원인 메시지를 함께 반환합니다.
     """
     if not news_items:
-        return []
+        return [], None
 
     fallback_row = {
         "ai_summary": FALLBACK_AI_SUMMARY,
@@ -94,18 +93,26 @@ def summarize_news_items(news_items: List[dict]) -> List[dict]:
 
     # API 키 없으면 모든 항목에 fallback 적용
     if not settings.GEMINI_API_KEY or not settings.GEMINI_API_KEY.strip():
-        return [_enrich_item(item, **fallback_row) for item in news_items]
+        return [_enrich_item(item, **fallback_row) for item in news_items], (
+            "GEMINI_API_KEY가 .env에 설정되지 않았거나 비어 있습니다. "
+            "https://aistudio.google.com/apikey 에서 발급 후 .env에 넣어 주세요."
+        )
 
     try:
         prompt = _build_prompt(news_items)
         response = model.generate_content(prompt)
 
         if not response or not response.text:
-            return [_enrich_item(item, **fallback_row) for item in news_items]
+            return [_enrich_item(item, **fallback_row) for item in news_items], (
+                "Gemini API가 빈 응답을 반환했습니다. 모델 또는 요청을 확인해 보세요."
+            )
 
         parsed = _extract_json_array(response.text)
         if not parsed or len(parsed) != len(news_items):
-            return [_enrich_item(item, **fallback_row) for item in news_items]
+            return [_enrich_item(item, **fallback_row) for item in news_items], (
+                "Gemini 응답을 JSON 배열로 파싱하지 못했거나, 기사 개수와 맞지 않습니다. "
+                "응답 형식이 예상과 다를 수 있습니다."
+            )
 
         result = []
         for i, item in enumerate(news_items):
@@ -118,8 +125,9 @@ def summarize_news_items(news_items: List[dict]) -> List[dict]:
                     keywords=row.get("keywords") if isinstance(row.get("keywords"), list) else FALLBACK_KEYWORDS,
                 )
             )
-        return result
+        return result, None
 
-    except Exception:
-        # 네트워크 오류, 할당량 초과 등 어떤 예외든 fallback 반환
-        return [_enrich_item(item, **fallback_row) for item in news_items]
+    except Exception as e:
+        return [_enrich_item(item, **fallback_row) for item in news_items], (
+            f"AI 요약 중 오류가 발생했습니다: {type(e).__name__} — {e}"
+        )
