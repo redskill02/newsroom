@@ -17,6 +17,8 @@ def _get_secret(key: str, default: str = "") -> str:
 class Settings:
     GEMINI_API_KEY = _get_secret("GEMINI_API_KEY")
     GEMINI_MODEL = _get_secret("GEMINI_MODEL", "gemini-2.5-flash")
+    GOOGLE_SHEET_ID = _get_secret("GOOGLE_SHEET_ID")
+    CREDENTIALS_JSON_PATH = os.getenv("CREDENTIALS_JSON_PATH", "credentials.json")
 
 
 settings = Settings()

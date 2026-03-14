@@ -8,8 +8,10 @@
 """
 
 import streamlit as st
+from app.config import settings
 from app.services.rss_service import fetch_rss_items
 from app.services.summary_service import summarize_news_items
+from app.services.sheets_service import save_results_to_sheet
 
 # ---------------------------------------------------------------------------
 # 1. 상수 (에러 메시지 등 — 수정 시 한 곳만 바꾸면 됨)
@@ -90,8 +92,20 @@ def _render_one_article(article: dict, index: int) -> None:
 
 
 def render_result_list(articles: list[dict]) -> None:
-    """요약된 기사 목록을 기사별 카드로 표시합니다."""
+    """요약된 기사 목록을 기사별 카드로 표시하고, Google Sheet 저장 버튼을 둡니다."""
     st.success(f"총 {len(articles)}개 기사를 가져왔어요.")
+    # 저장 버튼을 결과 맨 위에 배치 (스크롤 없이 보이도록)
+    if st.button("📤 Google Sheet에 저장", type="secondary", key="btn_save_sheet"):
+        ok, err = save_results_to_sheet(
+            articles,
+            spreadsheet_id=settings.GOOGLE_SHEET_ID or "",
+            credentials_path=settings.CREDENTIALS_JSON_PATH,
+        )
+        if ok:
+            st.success("Google Sheet에 저장되었습니다.")
+        else:
+            st.error(err or "저장에 실패했습니다.")
+    st.markdown("---")
     for idx, article in enumerate(articles, 1):
         with st.container():
             _render_one_article(article, idx)
